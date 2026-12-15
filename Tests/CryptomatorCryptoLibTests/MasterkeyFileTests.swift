@@ -85,6 +85,10 @@ struct MasterkeyFileTests {
 		(makeContent(scryptBlockSize: 0), "invalid scryptBlockSize"),
 		(makeContent(scryptCostParam: 1 << 21), "scrypt parameters exceed memory limit"),
 		(makeContent(scryptCostParam: 2, scryptBlockSize: 1 << 22), "scrypt parameters exceed memory limit"),
+		(makeContent(scryptCostParam: 1 << 21, scryptBlockSize: 1), "scrypt parameters exceed memory limit"),
+		(makeContent(scryptCostParam: 2, scryptBlockSize: 65), "scrypt parameters exceed memory limit"),
+		(makeContent(scryptCostParam: 1 << 20, scryptBlockSize: 16), "scrypt parameters exceed memory limit"),
+		(makeContent(scryptCostParam: 1 << 19, scryptBlockSize: 16), "scrypt parameters exceed memory limit"),
 		(makeContent(primaryMasterKey: "mM+qoQ+o0qvPTiDAZYt+flaC3WbpNAx1sTXaUzxwpy0M9Ctj6Tih/Q!!"), "invalid base64 data in primaryMasterKey"),
 		(makeContent(primaryMasterKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="), "invalid base64 data in primaryMasterKey"),
 		(makeContent(hmacMasterKey: "mM+qoQ+o0qvPTiDAZYt+flaC3WbpNAx1sTXaUzxwpy0M9Ctj6Tih/Q!!"), "invalid base64 data in hmacMasterKey"),
@@ -95,6 +99,59 @@ struct MasterkeyFileTests {
 	]) func `unlock with malformed content`(content: Content, reason: String) throws {
 		let masterkeyFile = MasterkeyFile(content: content)
 		#expect(throws: MasterkeyFileError.malformedMasterkeyFile(reason)) { try masterkeyFile.unlock(passphrase: "asd", pepper: [UInt8]()) }
+	}
+
+	@Test func `unlock with scrypt parameters at upper bounds`() {
+		let masterkeyFile = MasterkeyFile(content: Self.makeContent(scryptCostParam: 2, scryptBlockSize: 64))
+		#expect(throws: MasterkeyFileError.invalidPassphrase) { try masterkeyFile.unlock(passphrase: "asd", pepper: [UInt8]()) }
+	}
+
+	@Test func `create with content from url`() throws {
+		let json = """
+		{
+			"version": 7,
+			"scryptSalt": "AAAAAAAAAAA=",
+			"scryptCostParam": 2,
+			"scryptBlockSize": 8,
+			"primaryMasterKey": "mM+qoQ+o0qvPTiDAZYt+flaC3WbpNAx1sTXaUzxwpy0M9Ctj6Tih/Q==",
+			"hmacMasterKey": "mM+qoQ+o0qvPTiDAZYt+flaC3WbpNAx1sTXaUzxwpy0M9Ctj6Tih/Q==",
+			"versionMac": "cn2sAK6l9p1/w9deJVUuW3h7br056mpv5srvALiYw+g="
+		}
+		"""
+		let tmpDirURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+		try FileManager.default.createDirectory(at: tmpDirURL, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: tmpDirURL) }
+		let smallURL = tmpDirURL.appendingPathComponent("small.json")
+		try Data(json.utf8).write(to: smallURL)
+		#expect(try MasterkeyFile.withContentFromURL(url: smallURL).content.version == 7)
+		let paddingCount = MasterkeyFile.maxMasterkeyFileSize - json.utf8.count
+		let maxSizeURL = tmpDirURL.appendingPathComponent("max.json")
+		try (Data(json.utf8) + Data(repeating: 0x20, count: paddingCount)).write(to: maxSizeURL)
+		#expect(try MasterkeyFile.withContentFromURL(url: maxSizeURL).content.version == 7)
+		let oversizedURL = tmpDirURL.appendingPathComponent("oversized.json")
+		try (Data(json.utf8) + Data(repeating: 0x20, count: paddingCount + 1)).write(to: oversizedURL)
+		#expect(throws: MasterkeyFileError.malformedMasterkeyFile("masterkey file too large")) { try MasterkeyFile.withContentFromURL(url: oversizedURL) }
+	}
+
+	@Test func `create with content from non-file url`() throws {
+		let json = """
+		{
+			"version": 7,
+			"scryptSalt": "AAAAAAAAAAA=",
+			"scryptCostParam": 2,
+			"scryptBlockSize": 8,
+			"primaryMasterKey": "mM+qoQ+o0qvPTiDAZYt+flaC3WbpNAx1sTXaUzxwpy0M9Ctj6Tih/Q==",
+			"hmacMasterKey": "mM+qoQ+o0qvPTiDAZYt+flaC3WbpNAx1sTXaUzxwpy0M9Ctj6Tih/Q==",
+			"versionMac": "cn2sAK6l9p1/w9deJVUuW3h7br056mpv5srvALiYw+g="
+		}
+		"""
+		let smallURL = try #require(URL(string: "data:application/json;base64," + Data(json.utf8).base64EncodedString()))
+		#expect(try MasterkeyFile.withContentFromURL(url: smallURL).content.version == 7)
+		let paddingCount = MasterkeyFile.maxMasterkeyFileSize - json.utf8.count
+		let maxSizeURL = try #require(URL(string: "data:application/json;base64," + (Data(json.utf8) + Data(repeating: 0x20, count: paddingCount)).base64EncodedString()))
+		#expect(try MasterkeyFile.withContentFromURL(url: maxSizeURL).content.version == 7)
+		let oversizedURL = try #require(URL(string: "data:application/json;base64," + (Data(json.utf8) + Data(repeating: 0x20, count: paddingCount + 1)).base64EncodedString()))
+		#expect(throws: MasterkeyFileError.malformedMasterkeyFile("masterkey file too large")) { try MasterkeyFile.withContentFromURL(url: oversizedURL) }
 	}
 
 	@Test func `derive key`() throws {
