@@ -198,18 +198,18 @@ public final class MasterkeyFile: Sendable {
 	 - Parameter oldPassphrase: The old passphrase. The library cannot wipe the string.
 	 - Parameter newPassphrase: The new passphrase. The library cannot wipe the string.
 	 - Parameter pepper: An optional application-specific pepper added to the scrypt's salt. Defaults to empty byte array. The bytes are copied and never retained.
-	 - Parameter scryptCostParam: The work factor for the key derivation function (scrypt). Must be a power of 2 from 2 to 2^20. Defaults to 32768.
+	 - Parameter scryptCostParam: The work factor for the key derivation function (scrypt). Must be a power of 2 from 2 to 2^20. Defaults to the work factor stored in the masterkey file.
 	 - Returns: A JSON representation of the masterkey, now encrypted with `newPassphrase`.
 	 */
-	public static func changePassphrase(masterkeyFileData: Data, oldPassphrase: String, newPassphrase: String, pepper: [UInt8] = [UInt8](), scryptCostParam: Int = defaultScryptCostParam) throws -> Data {
+	public static func changePassphrase(masterkeyFileData: Data, oldPassphrase: String, newPassphrase: String, pepper: [UInt8] = [UInt8](), scryptCostParam: Int? = nil) throws -> Data {
 		let content: Content = try changePassphrase(masterkeyFileData: masterkeyFileData, oldPassphrase: oldPassphrase, newPassphrase: newPassphrase, pepper: pepper, scryptCostParam: scryptCostParam)
 		return try JSONEncoder().encode(content)
 	}
 
-	static func changePassphrase(masterkeyFileData: Data, oldPassphrase: String, newPassphrase: String, pepper: [UInt8], scryptCostParam: Int, cryptoSupport: CryptoSupport = DefaultCryptoSupport()) throws -> Content {
+	static func changePassphrase(masterkeyFileData: Data, oldPassphrase: String, newPassphrase: String, pepper: [UInt8], scryptCostParam: Int?, cryptoSupport: CryptoSupport = DefaultCryptoSupport()) throws -> Content {
 		let masterkeyFile = try MasterkeyFile.withContentFromData(data: masterkeyFileData)
 		let masterkey = try masterkeyFile.unlock(passphrase: oldPassphrase, pepper: pepper)
-		return try MasterkeyFile.lock(masterkey: masterkey, vaultVersion: masterkeyFile.version, passphrase: newPassphrase, pepper: pepper, scryptCostParam: scryptCostParam, cryptoSupport: cryptoSupport)
+		return try MasterkeyFile.lock(masterkey: masterkey, vaultVersion: masterkeyFile.version, passphrase: newPassphrase, pepper: pepper, scryptCostParam: scryptCostParam ?? masterkeyFile.content.scryptCostParam, cryptoSupport: cryptoSupport)
 	}
 
 	private static func isValidScryptCostParam(_ scryptCostParam: UInt64) -> Bool {
