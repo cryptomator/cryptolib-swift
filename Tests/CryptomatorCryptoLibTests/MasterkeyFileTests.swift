@@ -92,7 +92,7 @@ struct MasterkeyFileTests {
 		(makeContent(versionMac: "cn2sAK6l"), "invalid base64 data in versionMac"),
 		(makeContent(versionMac: "cn2sAK6l9p1/w9deJVUuW3h7br056mpv5srvALiYw+G="), "incorrect version or versionMac"),
 		(makeContent(version: -1), "invalid version")
-	]) func `unlock with malformed content`(content: Content, reason: String) throws {
+	]) func `unlock with malformed content`(content: Content, reason: String) {
 		let masterkeyFile = MasterkeyFile(content: content)
 		#expect(throws: MasterkeyFileError.malformedMasterkeyFile(reason)) { try masterkeyFile.unlock(passphrase: "asd", pepper: [UInt8]()) }
 	}
@@ -220,13 +220,13 @@ struct MasterkeyFileTests {
 		#expect(key == unwrapped)
 	}
 
-	@Test func `wrap key with invalid key`() throws {
+	@Test func `wrap key with invalid key`() {
 		let key = SecretBytes(copying: [UInt8](repeating: 0x77, count: 17))
 		let kek = SecretBytes(copying: [UInt8](repeating: 0x55, count: 32))
 		#expect(throws: MasterkeyFileError.keyWrapFailed(CCCryptorStatus(kCCParamError))) { try MasterkeyFile.wrapKey(key, kek: kek) }
 	}
 
-	@Test func `unwrap key with invalid kek`() throws {
+	@Test func `unwrap key with invalid kek`() {
 		let wrapped = [UInt8](repeating: 0x77, count: 40)
 		let kek = SecretBytes(copying: [UInt8](repeating: 0x55, count: 17))
 		#expect(throws: MasterkeyFileError.keyWrapFailed(CCCryptorStatus(kCCParamError))) { _ = try MasterkeyFile.unwrapKey(wrapped, kek: kek) }

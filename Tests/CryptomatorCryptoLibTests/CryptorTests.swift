@@ -269,7 +269,7 @@ final class CryptorTests {
 		#expect(!progress.isFinished)
 	}
 
-	@Test(arguments: schemes) func `write failure throws`(scheme: CryptorScheme) async throws {
+	@Test(arguments: schemes) func `write failure throws`(scheme: CryptorScheme) async {
 		let cryptor = scheme.makeCryptor()
 		let cleartext = makeCleartext(count: cryptor.cleartextChunkSize)
 		let capacity = cryptor.fileHeaderSize + cryptor.ciphertextChunkSize - 1
@@ -454,7 +454,7 @@ final class CryptorTests {
 		#expect(try 64 * 1024 + 1 == cryptor.calculateCleartextSize(64 * 1024 + 1 + overheadPerChunk * 3))
 	}
 
-	@Test(arguments: schemes) func `calculate cleartext size with invalid ciphertext size`(scheme: CryptorScheme) throws {
+	@Test(arguments: schemes) func `calculate cleartext size with invalid ciphertext size`(scheme: CryptorScheme) {
 		let cryptor = scheme.makeCryptor()
 		let minusOneChunk = -cryptor.ciphertextChunkSize
 		#expect(throws: CryptoError.invalidParameter("Method not defined for input value \(minusOneChunk)")) { try cryptor.calculateCleartextSize(minusOneChunk) }
