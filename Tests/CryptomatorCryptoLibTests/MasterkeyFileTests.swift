@@ -83,8 +83,12 @@ struct MasterkeyFileTests {
 		(makeContent(scryptCostParam: 3), "invalid scryptCostParam"),
 		(makeContent(scryptBlockSize: -1), "invalid scryptBlockSize"),
 		(makeContent(scryptBlockSize: 0), "invalid scryptBlockSize"),
-		(makeContent(scryptCostParam: 1 << 21), "scrypt parameters exceed memory limit"),
-		(makeContent(scryptCostParam: 2, scryptBlockSize: 1 << 22), "scrypt parameters exceed memory limit"),
+		(makeContent(scryptCostParam: 1 << 21), "scrypt parameters out of accepted range"),
+		(makeContent(scryptCostParam: 2, scryptBlockSize: 1 << 22), "scrypt parameters out of accepted range"),
+		(makeContent(scryptCostParam: 1 << 21, scryptBlockSize: 1), "scrypt parameters out of accepted range"),
+		(makeContent(scryptCostParam: 2, scryptBlockSize: 65), "scrypt parameters out of accepted range"),
+		(makeContent(scryptCostParam: 1 << 20, scryptBlockSize: 16), "scrypt parameters out of accepted range"),
+		(makeContent(scryptCostParam: 1 << 19, scryptBlockSize: 16), "scrypt parameters out of accepted range"),
 		(makeContent(primaryMasterKey: "mM+qoQ+o0qvPTiDAZYt+flaC3WbpNAx1sTXaUzxwpy0M9Ctj6Tih/Q!!"), "invalid base64 data in primaryMasterKey"),
 		(makeContent(primaryMasterKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="), "invalid base64 data in primaryMasterKey"),
 		(makeContent(hmacMasterKey: "mM+qoQ+o0qvPTiDAZYt+flaC3WbpNAx1sTXaUzxwpy0M9Ctj6Tih/Q!!"), "invalid base64 data in hmacMasterKey"),
@@ -95,6 +99,11 @@ struct MasterkeyFileTests {
 	]) func `unlock with malformed content`(content: Content, reason: String) {
 		let masterkeyFile = MasterkeyFile(content: content)
 		#expect(throws: MasterkeyFileError.malformedMasterkeyFile(reason)) { try masterkeyFile.unlock(passphrase: "asd", pepper: [UInt8]()) }
+	}
+
+	@Test func `unlock with scrypt parameters at upper bounds`() {
+		let masterkeyFile = MasterkeyFile(content: Self.makeContent(scryptCostParam: 2, scryptBlockSize: 64))
+		#expect(throws: MasterkeyFileError.invalidPassphrase) { try masterkeyFile.unlock(passphrase: "asd", pepper: [UInt8]()) }
 	}
 
 	@Test func `derive key`() throws {
