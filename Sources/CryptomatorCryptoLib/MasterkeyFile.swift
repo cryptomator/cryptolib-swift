@@ -34,7 +34,6 @@ public final class MasterkeyFile: Sendable {
 	private static let maxScryptCostParam: UInt64 = 1 << 20 // 2^20
 	private static let maxScryptBlockSize: UInt32 = 64
 	private static let maxScryptWorkingMemory: UInt64 = 1024 * 1024 * 1024 + 3072 // 1 GiB for V plus 3 KiB for B and XY, allowing N = 2^20, r = 8
-	static let maxMasterkeyFileSize = 64 * 1024 // 64 KiB
 	private static let wrappedKeySize = CCSymmetricWrappedSize(CCWrappingAlgorithm(kCCWRAPAES), kCCKeySizeAES256)
 
 	let content: Content
@@ -51,21 +50,11 @@ public final class MasterkeyFile: Sendable {
 	/**
 	 Creates masterkey file with content provided from URL.
 
-	 - Parameter url: The URL to the masterkey file that is formatted in JSON. Content larger than 64 KiB is rejected. For file URLs, at most 64 KiB + 1 byte is read. Other URLs are loaded in full before the size is checked.
+	 - Parameter url: The URL to the masterkey file that is formatted in JSON.
 	 - Returns: New masterkey instance using the keys from the supplied `url`.
 	 */
 	public static func withContentFromURL(url: URL) throws -> MasterkeyFile {
-		let data: Data
-		if url.isFileURL {
-			let fileHandle = try FileHandle(forReadingFrom: url)
-			defer { try? fileHandle.close() }
-			data = try fileHandle.read(upToCount: maxMasterkeyFileSize + 1) ?? Data()
-		} else {
-			data = try Data(contentsOf: url)
-		}
-		guard data.count <= maxMasterkeyFileSize else {
-			throw MasterkeyFileError.malformedMasterkeyFile("masterkey file too large")
-		}
+		let data = try Data(contentsOf: url)
 		return try withContentFromData(data: data)
 	}
 
@@ -116,7 +105,7 @@ public final class MasterkeyFile: Sendable {
 			throw MasterkeyFileError.malformedMasterkeyFile("invalid scryptBlockSize")
 		}
 		guard MasterkeyFile.isWithinScryptLimits(scryptCostParam: scryptCostParam, scryptBlockSize: scryptBlockSize) else {
-			throw MasterkeyFileError.malformedMasterkeyFile("scrypt parameters exceed memory limit")
+			throw MasterkeyFileError.malformedMasterkeyFile("scrypt parameters out of accepted range")
 		}
 		return try MasterkeyFile.scrypt(passphrase: passphrase, salt: [UInt8](salt), pepper: pepper, scryptCostParam: scryptCostParam, scryptBlockSize: scryptBlockSize)
 	}
