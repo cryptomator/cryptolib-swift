@@ -208,7 +208,16 @@ And make your pre-commit hook executable:
 chmod +x .git/hooks/pre-commit
 ```
 
-To check for memory leaks, such as an unreleased CommonCrypto cryptor, run the test suite on macOS under `leaks` with this script. It fails when `leaks` reports a leak or a test fails. CI runs it too:
+While working on a change, run the test suites it affects, and run all tests before you commit:
+
+```sh
+swift test --filter CryptorTests
+swift test
+```
+
+A filter that matches no test exits successfully too, so a run only counts if it prints `Test run with N tests … passed`.
+
+To check for memory leaks, such as an unreleased CommonCrypto cryptor, run the test suite on macOS under `leaks` with this script. It fails when `leaks` reports a leak or a test fails. It takes longer than `swift test`, so run it before you push changes to cryptors or memory handling. CI runs it too:
 
 ```sh
 ./Scripts/check-leaks.sh
