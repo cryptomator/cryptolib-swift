@@ -32,7 +32,7 @@ if [ "$staged_mode" = true ]; then
     printf '\nChanges werde made or are required. Please review the output above for further details.\n'
   fi
 else
-  process_output "SwiftFormat" "swiftformat --lint --quiet ."
+  process_output "SwiftFormat" "swiftformat --lint --quiet . || swiftformat --lint ."
   process_output "SwiftLint" "swiftlint --quiet ."
   if [[ "$final_status" -gt 0 ]]; then
     printf '\nChanges are required. Please review the output above for further details.\n'

@@ -1,0 +1,28 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - '**'
+
+jobs:
+  release:
+    name: Deploy and draft a release
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read # Required for finding the Build run
+      contents: write # Required for drafting the release
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Require a passing Build run for the tagged commit
+        # Only a push run counts. A pull request run reports the same check on the branch's commit, but builds it merged into the base.
+        run: |
+          runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build.yml --commit "$GITHUB_SHA" --event push --status success --json databaseId --jq length)
+          if [[ "$runs" -eq 0 ]]; then
+            echo "::error::No successful Build run from a push of $GITHUB_SHA"
+            exit 1
+          fi
+      - name: Draft release
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "$GITHUB_REF_NAME" --notes ":construction: Work in Progress"
