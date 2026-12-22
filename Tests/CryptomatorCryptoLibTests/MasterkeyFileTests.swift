@@ -83,8 +83,12 @@ struct MasterkeyFileTests {
 		(makeContent(scryptCostParam: 3), "invalid scryptCostParam"),
 		(makeContent(scryptBlockSize: -1), "invalid scryptBlockSize"),
 		(makeContent(scryptBlockSize: 0), "invalid scryptBlockSize"),
-		(makeContent(scryptCostParam: 1 << 21), "scrypt parameters exceed memory limit"),
-		(makeContent(scryptCostParam: 2, scryptBlockSize: 1 << 22), "scrypt parameters exceed memory limit"),
+		(makeContent(scryptCostParam: 1 << 21), "scrypt parameters out of accepted range"),
+		(makeContent(scryptCostParam: 2, scryptBlockSize: 1 << 22), "scrypt parameters out of accepted range"),
+		(makeContent(scryptCostParam: 1 << 21, scryptBlockSize: 1), "scrypt parameters out of accepted range"),
+		(makeContent(scryptCostParam: 2, scryptBlockSize: 65), "scrypt parameters out of accepted range"),
+		(makeContent(scryptCostParam: 1 << 20, scryptBlockSize: 16), "scrypt parameters out of accepted range"),
+		(makeContent(scryptCostParam: 1 << 19, scryptBlockSize: 16), "scrypt parameters out of accepted range"),
 		(makeContent(primaryMasterKey: "mM+qoQ+o0qvPTiDAZYt+flaC3WbpNAx1sTXaUzxwpy0M9Ctj6Tih/Q!!"), "invalid base64 data in primaryMasterKey"),
 		(makeContent(primaryMasterKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="), "invalid base64 data in primaryMasterKey"),
 		(makeContent(hmacMasterKey: "mM+qoQ+o0qvPTiDAZYt+flaC3WbpNAx1sTXaUzxwpy0M9Ctj6Tih/Q!!"), "invalid base64 data in hmacMasterKey"),
@@ -92,9 +96,14 @@ struct MasterkeyFileTests {
 		(makeContent(versionMac: "cn2sAK6l"), "invalid base64 data in versionMac"),
 		(makeContent(versionMac: "cn2sAK6l9p1/w9deJVUuW3h7br056mpv5srvALiYw+G="), "incorrect version or versionMac"),
 		(makeContent(version: -1), "invalid version")
-	]) func `unlock with malformed content`(content: Content, reason: String) throws {
+	]) func `unlock with malformed content`(content: Content, reason: String) {
 		let masterkeyFile = MasterkeyFile(content: content)
 		#expect(throws: MasterkeyFileError.malformedMasterkeyFile(reason)) { try masterkeyFile.unlock(passphrase: "asd", pepper: [UInt8]()) }
+	}
+
+	@Test func `unlock with scrypt parameters at upper bounds`() {
+		let masterkeyFile = MasterkeyFile(content: Self.makeContent(scryptCostParam: 2, scryptBlockSize: 64))
+		#expect(throws: MasterkeyFileError.invalidPassphrase) { try masterkeyFile.unlock(passphrase: "asd", pepper: [UInt8]()) }
 	}
 
 	@Test func `derive key`() throws {
@@ -212,6 +221,17 @@ struct MasterkeyFileTests {
 		#expect(throws: MasterkeyFileError.invalidPassphrase) { try masterkeyFile.unlock(passphrase: "asd", pepper: [UInt8]()) }
 	}
 
+	@Test func `change passphrase keeps scrypt cost param unless overridden`() throws {
+		let content = try MasterkeyFile.lock(masterkey: .test, vaultVersion: 7, passphrase: "asd", pepper: [UInt8](), scryptCostParam: 4, cryptoSupport: CryptoSupportMock())
+		let data = try JSONEncoder().encode(content)
+		let kept = try MasterkeyFile.changePassphrase(masterkeyFileData: data, oldPassphrase: "asd", newPassphrase: "qwe", pepper: [UInt8](), scryptCostParam: nil, cryptoSupport: CryptoSupportMock())
+		#expect(kept.scryptCostParam == 4)
+		let overridden = try MasterkeyFile.changePassphrase(masterkeyFileData: data, oldPassphrase: "asd", newPassphrase: "qwe", pepper: [UInt8](), scryptCostParam: 2, cryptoSupport: CryptoSupportMock())
+		#expect(overridden.scryptCostParam == 2)
+		let keptByDefault = try MasterkeyFile.withContentFromData(data: MasterkeyFile.changePassphrase(masterkeyFileData: data, oldPassphrase: "asd", newPassphrase: "qwe"))
+		#expect(keptByDefault.content.scryptCostParam == 4)
+	}
+
 	@Test func `wrap and unwrap key`() throws {
 		let key = [UInt8](repeating: 0x77, count: 32)
 		let kek = SecretBytes(copying: [UInt8](repeating: 0x55, count: 32))
@@ -220,13 +240,13 @@ struct MasterkeyFileTests {
 		#expect(key == unwrapped)
 	}
 
-	@Test func `wrap key with invalid key`() throws {
+	@Test func `wrap key with invalid key`() {
 		let key = SecretBytes(copying: [UInt8](repeating: 0x77, count: 17))
 		let kek = SecretBytes(copying: [UInt8](repeating: 0x55, count: 32))
 		#expect(throws: MasterkeyFileError.keyWrapFailed(CCCryptorStatus(kCCParamError))) { try MasterkeyFile.wrapKey(key, kek: kek) }
 	}
 
-	@Test func `unwrap key with invalid kek`() throws {
+	@Test func `unwrap key with invalid kek`() {
 		let wrapped = [UInt8](repeating: 0x77, count: 40)
 		let kek = SecretBytes(copying: [UInt8](repeating: 0x55, count: 17))
 		#expect(throws: MasterkeyFileError.keyWrapFailed(CCCryptorStatus(kCCParamError))) { _ = try MasterkeyFile.unwrapKey(wrapped, kek: kek) }

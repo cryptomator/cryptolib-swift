@@ -269,7 +269,7 @@ final class CryptorTests {
 		#expect(!progress.isFinished)
 	}
 
-	@Test(arguments: schemes) func `write failure throws`(scheme: CryptorScheme) async throws {
+	@Test(arguments: schemes) func `write failure throws`(scheme: CryptorScheme) async {
 		let cryptor = scheme.makeCryptor()
 		let cleartext = makeCleartext(count: cryptor.cleartextChunkSize)
 		let capacity = cryptor.fileHeaderSize + cryptor.ciphertextChunkSize - 1
@@ -387,12 +387,13 @@ final class CryptorTests {
 	}
 
 	@Test(arguments: schemes) func `concurrent round trips`(scheme: CryptorScheme) async throws {
-		let cryptor = scheme.makeCryptor()
+		// The mock gives every file the same header nonce and content key, which would hide one file using another's.
+		let cryptor = Cryptor(masterkey: .test, scheme: scheme)
 		let tmpDirURL = tmpDirURL
 		try await withThrowingTaskGroup(of: Void.self) { group in
 			for i in 0 ..< 8 {
+				let originalData = Data(makeCleartext(count: 1024 * 1024, offset: i))
 				group.addTask {
-					let originalData = Data((0 ..< 1024 * 1024).map { UInt8(($0 + i) % 251) })
 					let originalURL = tmpDirURL.appendingPathComponent(UUID().uuidString, isDirectory: false)
 					try originalData.write(to: originalURL)
 					let ciphertextURL = tmpDirURL.appendingPathComponent(UUID().uuidString, isDirectory: false)
@@ -454,7 +455,7 @@ final class CryptorTests {
 		#expect(try 64 * 1024 + 1 == cryptor.calculateCleartextSize(64 * 1024 + 1 + overheadPerChunk * 3))
 	}
 
-	@Test(arguments: schemes) func `calculate cleartext size with invalid ciphertext size`(scheme: CryptorScheme) throws {
+	@Test(arguments: schemes) func `calculate cleartext size with invalid ciphertext size`(scheme: CryptorScheme) {
 		let cryptor = scheme.makeCryptor()
 		let minusOneChunk = -cryptor.ciphertextChunkSize
 		#expect(throws: CryptoError.invalidParameter("Method not defined for input value \(minusOneChunk)")) { try cryptor.calculateCleartextSize(minusOneChunk) }
@@ -473,8 +474,15 @@ final class CryptorTests {
 
 	// MARK: - Helpers
 
-	func makeCleartext(count: Int) -> [UInt8] {
-		return (0 ..< count).map { UInt8($0 % 251) }
+	func makeCleartext(count: Int, offset: Int = 0) -> [UInt8] {
+		// Repeating a block is much faster than computing each byte in a debug build.
+		let block = (0 ..< 251).map { UInt8(($0 + offset) % 251) }
+		var cleartext = [UInt8]()
+		cleartext.reserveCapacity(count + block.count)
+		while cleartext.count < count {
+			cleartext.append(contentsOf: block)
+		}
+		return Array(cleartext.prefix(count))
 	}
 
 	/// Runs `operation` in a fresh `Task`, so that cancelling it does not cancel the test itself.

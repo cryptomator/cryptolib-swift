@@ -22,7 +22,7 @@ For more information on the Cryptomator encryption scheme, visit the security ar
 You can use [Swift Package Manager](https://swift.org/package-manager/ "Swift Package Manager").
 
 ```swift
-.package(url: "https://github.com/cryptomator/cryptolib-swift.git", .upToNextMinor(from: "3.0.0"))
+.package(url: "https://github.com/cryptomator/cryptolib-swift.git", .upToNextMinor(from: "3.1.0"))
 ```
 
 ## Usage
@@ -185,7 +185,7 @@ let cleartextSize = try cryptor.calculateCleartextSize(ciphertextSize)
 
 ## Contributing
 
-Please read our [contribution guide](.github/CONTRIBUTING.md), if you would like to report a bug, ask a question or help us with coding.
+Please read our [contribution guide](https://github.com/cryptomator/.github/blob/main/CONTRIBUTING.md), if you would like to report a bug, ask a question or help us with coding.
 
 In general, the following preference is used to choose the implementation of cryptographic primitives:
 
@@ -208,7 +208,16 @@ And make your pre-commit hook executable:
 chmod +x .git/hooks/pre-commit
 ```
 
-To check for memory leaks, such as an unreleased CommonCrypto cryptor, run the test suite on macOS under `leaks` with this script. It fails when `leaks` reports a leak or a test fails. CI runs it too:
+While working on a change, run the test suites it affects, and run all tests before you commit:
+
+```sh
+swift test --filter CryptorTests
+swift test
+```
+
+A filter that matches no test exits successfully too, so a run only counts if it prints `Test run with N tests … passed`.
+
+To check for memory leaks, such as an unreleased CommonCrypto cryptor, run the test suite on macOS under `leaks` with this script. It fails when `leaks` reports a leak or a test fails. It takes longer than `swift test`, so run it before you push changes to cryptors or memory handling. CI runs it too:
 
 ```sh
 ./Scripts/check-leaks.sh
@@ -216,7 +225,7 @@ To check for memory leaks, such as an unreleased CommonCrypto cryptor, run the t
 
 ## Code of Conduct
 
-Help us keep Cryptomator open and inclusive. Please read and follow our [Code of Conduct](.github/CODE_OF_CONDUCT.md).
+Help us keep Cryptomator open and inclusive. Please read and follow our [Code of Conduct](https://github.com/cryptomator/.github/blob/main/CODE_OF_CONDUCT.md).
 
 ## License
 

@@ -31,6 +31,9 @@ public final class MasterkeyFile: Sendable {
 	public static let defaultScryptCostParam = 1 << 15 // 2^15
 	static let defaultScryptSaltSize = 8
 	static let defaultScryptBlockSize = 8
+	private static let maxScryptCostParam: UInt64 = 1 << 20 // 2^20
+	private static let maxScryptBlockSize: UInt32 = 64
+	private static let maxScryptWorkingMemory: UInt64 = 1024 * 1024 * 1024 + 3072 // 1 GiB for V plus 3 KiB for B and XY, allowing N = 2^20, r = 8
 	private static let wrappedKeySize = CCSymmetricWrappedSize(CCWrappingAlgorithm(kCCWRAPAES), kCCKeySizeAES256)
 
 	let content: Content
@@ -101,8 +104,8 @@ public final class MasterkeyFile: Sendable {
 		guard let scryptBlockSize = UInt32(exactly: content.scryptBlockSize), scryptBlockSize > 0 else {
 			throw MasterkeyFileError.malformedMasterkeyFile("invalid scryptBlockSize")
 		}
-		guard MasterkeyFile.isWithinScryptMemoryLimit(scryptCostParam: scryptCostParam, scryptBlockSize: scryptBlockSize) else {
-			throw MasterkeyFileError.malformedMasterkeyFile("scrypt parameters exceed memory limit")
+		guard MasterkeyFile.isWithinScryptLimits(scryptCostParam: scryptCostParam, scryptBlockSize: scryptBlockSize) else {
+			throw MasterkeyFileError.malformedMasterkeyFile("scrypt parameters out of accepted range")
 		}
 		return try MasterkeyFile.scrypt(passphrase: passphrase, salt: [UInt8](salt), pepper: pepper, scryptCostParam: scryptCostParam, scryptBlockSize: scryptBlockSize)
 	}
@@ -170,7 +173,7 @@ public final class MasterkeyFile: Sendable {
 		guard let unsignedScryptCostParam = UInt64(exactly: scryptCostParam), isValidScryptCostParam(unsignedScryptCostParam) else {
 			throw CryptoError.invalidParameter("scryptCostParam must be a power of 2 greater than 1")
 		}
-		guard isWithinScryptMemoryLimit(scryptCostParam: unsignedScryptCostParam, scryptBlockSize: UInt32(defaultScryptBlockSize)) else {
+		guard isWithinScryptLimits(scryptCostParam: unsignedScryptCostParam, scryptBlockSize: UInt32(defaultScryptBlockSize)) else {
 			throw CryptoError.invalidParameter("scryptCostParam exceeds memory limit")
 		}
 		let salt = try cryptoSupport.createRandomBytes(size: defaultScryptSaltSize)
@@ -198,27 +201,27 @@ public final class MasterkeyFile: Sendable {
 	 - Parameter oldPassphrase: The old passphrase. The library cannot wipe the string.
 	 - Parameter newPassphrase: The new passphrase. The library cannot wipe the string.
 	 - Parameter pepper: An optional application-specific pepper added to the scrypt's salt. Defaults to empty byte array. The bytes are copied and never retained.
-	 - Parameter scryptCostParam: The work factor for the key derivation function (scrypt). Must be a power of 2 from 2 to 2^20. Defaults to 32768.
+	 - Parameter scryptCostParam: The work factor for the key derivation function (scrypt). Must be a power of 2 from 2 to 2^20. Defaults to the work factor stored in the masterkey file.
 	 - Returns: A JSON representation of the masterkey, now encrypted with `newPassphrase`.
 	 */
-	public static func changePassphrase(masterkeyFileData: Data, oldPassphrase: String, newPassphrase: String, pepper: [UInt8] = [UInt8](), scryptCostParam: Int = defaultScryptCostParam) throws -> Data {
+	public static func changePassphrase(masterkeyFileData: Data, oldPassphrase: String, newPassphrase: String, pepper: [UInt8] = [UInt8](), scryptCostParam: Int? = nil) throws -> Data {
 		let content: Content = try changePassphrase(masterkeyFileData: masterkeyFileData, oldPassphrase: oldPassphrase, newPassphrase: newPassphrase, pepper: pepper, scryptCostParam: scryptCostParam)
 		return try JSONEncoder().encode(content)
 	}
 
-	static func changePassphrase(masterkeyFileData: Data, oldPassphrase: String, newPassphrase: String, pepper: [UInt8], scryptCostParam: Int, cryptoSupport: CryptoSupport = DefaultCryptoSupport()) throws -> Content {
+	static func changePassphrase(masterkeyFileData: Data, oldPassphrase: String, newPassphrase: String, pepper: [UInt8], scryptCostParam: Int?, cryptoSupport: CryptoSupport = DefaultCryptoSupport()) throws -> Content {
 		let masterkeyFile = try MasterkeyFile.withContentFromData(data: masterkeyFileData)
 		let masterkey = try masterkeyFile.unlock(passphrase: oldPassphrase, pepper: pepper)
-		return try MasterkeyFile.lock(masterkey: masterkey, vaultVersion: masterkeyFile.version, passphrase: newPassphrase, pepper: pepper, scryptCostParam: scryptCostParam, cryptoSupport: cryptoSupport)
+		return try MasterkeyFile.lock(masterkey: masterkey, vaultVersion: masterkeyFile.version, passphrase: newPassphrase, pepper: pepper, scryptCostParam: scryptCostParam ?? masterkeyFile.content.scryptCostParam, cryptoSupport: cryptoSupport)
 	}
 
 	private static func isValidScryptCostParam(_ scryptCostParam: UInt64) -> Bool {
 		return scryptCostParam > 1 && scryptCostParam.nonzeroBitCount == 1
 	}
 
-	/// Caps the `128 * r * (N + 3)` bytes that `crypto_scrypt` allocates at `Int32.max`, so an untrusted masterkey file cannot force huge allocations before the passphrase is checked.
-	private static func isWithinScryptMemoryLimit(scryptCostParam: UInt64, scryptBlockSize: UInt32) -> Bool {
-		return scryptCostParam + 3 <= UInt64(Int32.max) / 128 / UInt64(scryptBlockSize)
+	/// Caps N, r and the `128 * r * (N + 3)` bytes that `crypto_scrypt` allocates, so an untrusted masterkey file cannot force huge allocations before the passphrase is checked.
+	private static func isWithinScryptLimits(scryptCostParam: UInt64, scryptBlockSize: UInt32) -> Bool {
+		return scryptCostParam <= maxScryptCostParam && scryptBlockSize <= maxScryptBlockSize && 128 * UInt64(scryptBlockSize) * (scryptCostParam + 3) <= maxScryptWorkingMemory
 	}
 
 	/**

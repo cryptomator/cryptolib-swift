@@ -13,16 +13,23 @@ cd "$(dirname "$0")/.."
 
 # xctest runs no Swift Testing tests from a bundle built by the native build system,
 # which is the default before Swift 6.4, so swiftbuild is pinned.
-swift build --build-system swiftbuild --build-tests
+swift build --build-system swiftbuild --build-tests ${CI:+--disable-index-store}
 bin_path="$(swift build --build-system swiftbuild --build-tests --show-bin-path)"
 xctest_path="$(xcrun --find xctest)"
-log="$(mktemp)"
-trap 'rm -f "$log"' EXIT
+log=".build/check-leaks.log"
+echo "Writing the full log to $log"
 
 # `leaks` launches Xcode's xctest binary directly. `swiftpm-testing-helper` cannot load
 # XCTest.framework under SIP, and an `env` wrapper hides the test process from `leaks`.
+#
+# The `awk` filter hides the lines of started and passed tests and suites. An issue's text can end
+# in the same words, so lines that record an issue are always kept.
 status=0
-MallocScribble=1 leaks --atExit -- "$xctest_path" "$bin_path/CryptomatorCryptoLibTests.xctest" 2>&1 | tee "$log" || status=$?
+MallocScribble=1 leaks --atExit -- "$xctest_path" "$bin_path/CryptomatorCryptoLibTests.xctest" 2>&1 | tee "$log" | LC_ALL=C awk '
+  / recorded an? (known )?issue / { print; next }
+  /^[^[:space:]]+ +(Suite |Test ("|case |[^ ]+\())/ && /(started|passed after [0-9.]+ seconds)\.$/ { next }
+  { print }
+' || status=$?
 
 if [[ $status -ne 0 ]]; then
   echo "leaks exited with status $status (1: leaks found, above 1: leaks failed)" >&2
