@@ -30,6 +30,10 @@ struct SecretBytes: ~Copyable, @unchecked Sendable {
 	private let deallocator: @Sendable (UnsafeMutableRawBufferPointer) -> Void
 	let count: Int
 
+	private var bytes: UnsafeMutableRawBufferPointer {
+		return UnsafeMutableRawBufferPointer(rebasing: storage[0 ..< count])
+	}
+
 	/**
 	 Creates zero-filled secret bytes.
 	 */
@@ -48,7 +52,8 @@ struct SecretBytes: ~Copyable, @unchecked Sendable {
 		storage.initializeMemory(as: UInt8.self, repeating: 0x00)
 		self.deallocator = deallocator
 		self.count = count
-		try withUnsafeMutableBytes(body)
+		// not through `withUnsafeMutableBytes`, because Swift 6.2.0 rejects a `mutating` call on `let` properties here, which the newer compiler in CI accepts:
+		try body(bytes)
 	}
 
 	/**
@@ -64,11 +69,11 @@ struct SecretBytes: ~Copyable, @unchecked Sendable {
 	}
 
 	func withUnsafeBytes<R: ~Copyable, E: Error>(_ body: (UnsafeRawBufferPointer) throws(E) -> R) throws(E) -> R {
-		return try body(UnsafeRawBufferPointer(rebasing: storage[0 ..< count]))
+		return try body(UnsafeRawBufferPointer(bytes))
 	}
 
 	mutating func withUnsafeMutableBytes<R: ~Copyable, E: Error>(_ body: (UnsafeMutableRawBufferPointer) throws(E) -> R) throws(E) -> R {
-		return try body(UnsafeMutableRawBufferPointer(rebasing: storage[0 ..< count]))
+		return try body(bytes)
 	}
 
 	/**
