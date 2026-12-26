@@ -52,7 +52,7 @@ struct SecretBytes: ~Copyable, @unchecked Sendable {
 		storage.initializeMemory(as: UInt8.self, repeating: 0x00)
 		self.deallocator = deallocator
 		self.count = count
-		// not through `withUnsafeMutableBytes`, because Swift 6.2.0 rejects a `mutating` call on `let` properties here, which the newer compiler in CI accepts:
+		// not through `withUnsafeMutableBytes`, because Swift 6.2.0 rejects a `mutating` call in an `init` when stored properties are `let`:
 		try body(bytes)
 	}
 
