@@ -53,7 +53,7 @@ extension OutputStream {
 
 extension Stream {
 	func openChecked() throws {
-		open()
+		open() // swiftlint:disable:this unchecked_stream_use
 		if streamStatus == .error {
 			throw streamError ?? CryptoError.ioError
 		}
