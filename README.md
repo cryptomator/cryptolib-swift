@@ -174,7 +174,7 @@ try await cryptor.decryptContent(from: ciphertextURL, to: cleartextURL)
 
 #### File Size Calculation
 
-Determine the cleartext and ciphertext sizes in O(1).
+Determine the cleartext and ciphertext sizes in O(1). The ciphertext size doesn't include the file header, whose size is `cryptor.fileHeaderSize`. Add it to get the size of the encrypted file, and subtract it from that file's size before you calculate the cleartext size.
 
 ```swift
 let cryptor = ...
@@ -189,8 +189,8 @@ Please read our [contribution guide](https://github.com/cryptomator/.github/blob
 
 In general, the following preference is used to choose the implementation of cryptographic primitives:
 
-1. Apple CryptoKit (AES-GCM)
-2. Apple CommonCrypto (AES-CTR, AES-ECB for AES-SIV, HMAC, SHA-1, RFC 3394 Key Wrap)
+1. Apple CryptoKit (AES-GCM, SHA-1)
+2. Apple CommonCrypto (AES-CTR, AES-ECB for AES-SIV, HMAC, RFC 3394 Key Wrap)
 3. Vendored C code from Tarsnap (scrypt)
 
 This project uses [SwiftFormat](https://github.com/nicklockwood/SwiftFormat) and [SwiftLint](https://github.com/realm/SwiftLint) to enforce code style and conventions. Install these tools if you haven't already.
@@ -217,11 +217,13 @@ swift test
 
 A filter that matches no test exits successfully too, so a run only counts if it prints `Test run with N tests … passed`.
 
-To check for memory leaks, such as an unreleased CommonCrypto cryptor, run the test suite on macOS under `leaks` with this script. It fails when `leaks` reports a leak or a test fails. It takes longer than `swift test`, so run it before you push changes to cryptors or memory handling. CI runs it too:
+To check for memory leaks, such as an unreleased CommonCrypto cryptor, run the test suite on macOS under `leaks` with this script:
 
 ```sh
 ./Scripts/check-leaks.sh
 ```
+
+It fails when `leaks` reports a leak or a test fails. It takes longer than `swift test`, so run it before you push changes to cryptors or memory handling. CI runs it too.
 
 ## Code of Conduct
 
