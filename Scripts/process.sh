@@ -25,11 +25,24 @@ function process_output() {
   printf 'Execution time was %s seconds.\n' "$((end - start))"
 }
 
+# Lints the staged contents of the staged Swift files from a scratch tree, because SwiftLint can't be told the path of standard input. The tree keeps the files' repository paths, which the path-scoped custom rules need.
+function lint_staged_swift() {
+  local scratch
+  scratch=$(mktemp -d "${TMPDIR:-/tmp}/process-staged.XXXXXX") || return 1
+  # Only the top-level folders of .swiftlint.yml's `included`, because SwiftLint fails with "No lintable files found" when every copied file lies outside them (e.g. Package.swift alone).
+  git diff --cached --name-only --diff-filter=ACMR -z -- 'Sources/*.swift' 'Tests/*.swift' | git checkout-index -z --stdin --prefix="$scratch/"
+  if [ -n "$(find "$scratch" -name '*.swift' -print -quit)" ]; then
+    # Run from the scratch tree with the configuration copied there, because SwiftLint ignores a directory outside the configuration's own and lints the `included` paths instead. Without the cache, because it is keyed by path and the scratch tree's path is never used again. The status is printed, because only output counts as a failure.
+    cp .swiftlint.yml "$scratch/" && (cd "$scratch" && swiftlint lint --quiet --no-cache || echo "SwiftLint exited with status $?.") | sed "s|^.*/$(basename "$scratch")/||"
+  fi
+  rm -rf "$scratch"
+}
+
 if [ "$staged_mode" = true ]; then
   process_output "SwiftFormat" "python3 ./Scripts/git-format-staged.py -f 'swiftformat stdin --stdinpath \"{}\" --quiet' '*.swift'"
-  process_output "SwiftLint" "python3 ./Scripts/git-format-staged.py --no-write -f 'swiftlint --use-stdin --quiet >&2' '*.swift'"
+  process_output "SwiftLint" "lint_staged_swift"
   if [[ "$final_status" -gt 0 ]]; then
-    printf '\nChanges werde made or are required. Please review the output above for further details.\n'
+    printf '\nChanges were made or are required. Please review the output above for further details.\n'
   fi
 else
   process_output "SwiftFormat" "swiftformat --lint --quiet . || swiftformat --lint ."

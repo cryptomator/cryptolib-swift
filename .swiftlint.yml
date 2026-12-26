@@ -16,3 +16,26 @@ inclusive_language:
 type_name:
   max_length: 50
   allowed_symbols: "_"
+
+custom_rules:
+  foundation_base64_decoder:
+    name: "Foundation base64 decoder"
+    message: "Use Data(guavaBase64Encoded:) or Data(base64UrlEncoded:) instead of Data(base64Encoded:), which rejects unpadded input that Java's Guava decoder accepts."
+    included: "Sources/CryptomatorCryptoLib/.*\\.swift"
+    regex: '\bbase64Encoded:'
+    excluded_match_kinds:
+      - comment
+      - doccomment
+      - string
+    severity: error
+  # Sources only, because tests open streams directly and override open() and hasBytesAvailable in scripted streams.
+  unchecked_stream_use:
+    name: "Unchecked stream use"
+    message: "Read with readChunk(maxLength:) instead of checking hasBytesAvailable, and open with openChecked() instead of open(); a failed read or open otherwise looks like the end of the file."
+    included: "Sources/CryptomatorCryptoLib/.*\\.swift"
+    regex: '\bhasBytesAvailable\b|\bopen\(\)'
+    excluded_match_kinds:
+      - comment
+      - doccomment
+      - string
+    severity: error
