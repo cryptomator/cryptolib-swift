@@ -5,6 +5,11 @@ on:
     tags:
       - '**'
 
+defaults:
+  run:
+    # Unlike the default shell, which is also bash, this turns on `pipefail`.
+    shell: bash
+
 jobs:
   release:
     name: Deploy and draft a release
