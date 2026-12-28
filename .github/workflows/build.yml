@@ -42,8 +42,9 @@ jobs:
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/simslim.tar.gz" "https://github.com/MobAI-App/simslim/releases/download/v$SIMSLIM_VERSION/simslim-v$SIMSLIM_VERSION-macos-arm64.tar.gz"
           echo "$SIMSLIM_SHA256  $RUNNER_TEMP/simslim.tar.gz" | shasum -a 256 -c -
           tar -xzf "$RUNNER_TEMP/simslim.tar.gz" -C "$RUNNER_TEMP" simslim
-          xcrun simctl list devices available -j | jq -r --arg name "$DEVICE" '.devices[][] | select(.name == $name) | .udid' | while read -r udid; do
-            "$RUNNER_TEMP/simslim" on "$udid" --no-boot < /dev/null
+          udids=$(xcrun simctl list devices available -j | jq -er --arg name "$DEVICE" '.devices[][] | select(.name == $name) | .udid')
+          for udid in $udids; do
+            "$RUNNER_TEMP/simslim" on "$udid" --no-boot
           done
         env:
           SIMSLIM_VERSION: '0.19.1'
