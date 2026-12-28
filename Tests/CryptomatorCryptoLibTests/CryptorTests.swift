@@ -53,6 +53,15 @@ final class CryptorTests {
 		#expect(originalName == base32CleartextName)
 	}
 
+	@Test(arguments: schemes) func `encrypt name in NFC`(scheme: CryptorScheme) throws {
+		let cryptor = scheme.makeCryptor()
+		let dirId = Data("foo".utf8)
+		#expect(try cryptor.encryptFileName("e\u{301}", dirId: dirId) == cryptor.encryptFileName("\u{E9}", dirId: dirId))
+
+		let ciphertextName = try cryptor.encryptFileName("\u{10041}\u{308}", dirId: dirId)
+		#expect(try cryptor.decryptFileName(ciphertextName, dirId: dirId) == "\u{10041}\u{308}")
+	}
+
 	@Test(arguments: schemes) func `decrypt invalid name`(scheme: CryptorScheme) throws {
 		let cryptor = scheme.makeCryptor()
 		let dirId = Data("foo".utf8)
