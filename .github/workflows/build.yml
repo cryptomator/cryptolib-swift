@@ -35,6 +35,22 @@ jobs:
         run: |
           sudo xcode-select -s "/Applications/Xcode_$(cat .xcode-version).app"
           xcodebuild -version
+      - name: Slim the simulator
+        # Turns off background services, which slow down this job on the hosted runner. The tests need none of them. The simulator stays off, so its first boot in "Build and test" is already slim.
+        run: |
+          set -o pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/simslim.tar.gz" "https://github.com/MobAI-App/simslim/releases/download/v$SIMSLIM_VERSION/simslim-v$SIMSLIM_VERSION-macos-arm64.tar.gz"
+          echo "$SIMSLIM_SHA256  $RUNNER_TEMP/simslim.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/simslim.tar.gz" -C "$RUNNER_TEMP" simslim
+          xcrun simctl list devices available -j | jq -r --arg name "$DEVICE" '.devices[][] | select(.name == $name) | .udid' | while read -r udid; do
+            "$RUNNER_TEMP/simslim" on "$udid" --no-boot < /dev/null
+          done
+        env:
+          SIMSLIM_VERSION: '0.19.1'
+          SIMSLIM_SHA256: '75327b3b300e9c02e7f1230f6e560be91fb4fd3cccc679e3407cb3d5b2e4200d'
+        timeout-minutes: 2
+        # The tests also pass on a stock simulator. A release needs a passing Build run, which a failure of this step must not prevent.
+        continue-on-error: true
       - name: Build and test
         id: test
         run: set -o pipefail && env NSUnbufferedIO=YES xcodebuild -scheme 'CryptomatorCryptoLib' -destination "name=$DEVICE" -derivedDataPath $DERIVED_DATA_PATH -resultBundlePath $RESULT_BUNDLE_PATH -enableCodeCoverage YES COMPILER_INDEX_STORE_ENABLE=NO test | xcbeautify -q
