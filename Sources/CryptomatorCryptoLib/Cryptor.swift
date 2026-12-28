@@ -143,14 +143,14 @@ public final class Cryptor: Sendable {
 	/**
 	 Encrypts filename.
 
-	 - Parameter cleartextName: Original filename including cleartext file extension.
+	 - Parameter cleartextName: Original filename including cleartext file extension. It is encrypted in the form that `nfcNormalized()` returns.
 	 - Parameter dirId: Directory ID that will be used as associated data. It will not get encrypted but needs to be provided during decryption.
 	 - Parameter encoding: Encoding to use to encode the returned ciphertext. Defaults to base64url.
 	 - Returns: Encrypted filename without any file extension.
 	 */
 	public func encryptFileName(_ cleartextName: String, dirId: Data, encoding: FileNameEncoding = .base64url) throws -> String {
 		// encrypt:
-		let cleartext = [UInt8](cleartextName.precomposedStringWithCanonicalMapping.utf8)
+		let cleartext = [UInt8](cleartextName.nfcNormalized().utf8)
 		let ciphertext = try AesSiv.encrypt(aesKey: masterkey.aesMasterKey, macKey: masterkey.macMasterKey, plaintext: cleartext, ad: [UInt8](dirId))
 
 		// encode:

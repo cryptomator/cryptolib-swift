@@ -16,7 +16,12 @@ final_status=0
 function process_output() {
   printf '\n# Running %s\n' "$1"
   local start=$(date +%s)
-  local output=$(eval "$2" 2>&1)
+  local output
+  local exit_status=0
+  output=$(eval "$2" 2>&1) || exit_status=$?
+  if [[ -z "$output" && "$exit_status" -ne 0 ]]; then
+    output="$1 exited with status $exit_status."
+  fi
   if [[ ! -z "$output" ]]; then
     printf -- '---\n%s\n---\n' "$output"
     final_status=1
@@ -32,7 +37,7 @@ function lint_staged_swift() {
   # Only the top-level folders of .swiftlint.yml's `included`, because SwiftLint fails with "No lintable files found" when every copied file lies outside them (e.g. Package.swift alone).
   git diff --cached --name-only --diff-filter=ACMR -z -- 'Sources/*.swift' 'Tests/*.swift' | git checkout-index -z --stdin --prefix="$scratch/"
   if [ -n "$(find "$scratch" -name '*.swift' -print -quit)" ]; then
-    # Run from the scratch tree with the configuration copied there, because SwiftLint ignores a directory outside the configuration's own and lints the `included` paths instead. Without the cache, because it is keyed by path and the scratch tree's path is never used again. The status is printed, because only output counts as a failure.
+    # Run from the scratch tree with the configuration copied there, because SwiftLint ignores a directory outside the configuration's own and lints the `included` paths instead. Without the cache, because it is keyed by path and the scratch tree's path is never used again. A failure status is printed, because neither the pipe nor the final `rm` passes it on.
     cp .swiftlint.yml "$scratch/" && (cd "$scratch" && swiftlint lint --quiet --no-cache || echo "SwiftLint exited with status $?.") | sed "s|^.*/$(basename "$scratch")/||"
   fi
   rm -rf "$scratch"

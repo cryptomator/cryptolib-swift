@@ -22,7 +22,7 @@ For more information on the Cryptomator encryption scheme, visit the [security a
 You can use [Swift Package Manager](https://swift.org/package-manager/ "Swift Package Manager").
 
 ```swift
-.package(url: "https://github.com/cryptomator/cryptolib-swift.git", .upToNextMinor(from: "3.1.0"))
+.package(url: "https://github.com/cryptomator/cryptolib-swift.git", .upToNextMinor(from: "3.2.0"))
 ```
 
 ## Usage
@@ -154,6 +154,8 @@ let dirId = ...
 let ciphertextName = try cryptor.encryptFileName(filename, dirId: dirId)
 let cleartextName = try cryptor.decryptFileName(ciphertextName, dirId: dirId)
 ```
+
+Filenames are encrypted in Unicode Normalization Form C (NFC). Use `filename.nfcNormalized()` for anything that has to match them, e.g., cache keys.
 
 #### File Content Encryption and Decryption
 

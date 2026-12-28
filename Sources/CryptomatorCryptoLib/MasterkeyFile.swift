@@ -230,6 +230,7 @@ public final class MasterkeyFile: Sendable {
 	 The `passphrase` string and its normalized copy cannot be wiped. The vendored scrypt core also leaves its stack scratch unwiped, for performance.
 	 */
 	private static func scrypt(passphrase: String, salt: [UInt8], pepper: [UInt8], scryptCostParam: UInt64, scryptBlockSize: UInt32) throws -> SecretBytes {
+		// Not `nfcNormalized()`, because where the two differ, a passphrase set with this mapping would no longer unlock the masterkey file.
 		let pw = SecretBytes(copying: passphrase.precomposedStringWithCanonicalMapping.utf8)
 		let saltAndPepper = SecretBytes(count: salt.count + pepper.count) { saltAndPepperBytes in
 			saltAndPepperBytes[..<salt.count].copyBytes(from: salt)
